@@ -3,7 +3,7 @@
 
 (function () {
 
-    const AUTH_API = "http://127.0.0.1:8000";
+    const AUTH_API = "https://ask-rag.onrender.com/";
     const token = localStorage.getItem("rag_token");
 
     // Not logged in -> login page
