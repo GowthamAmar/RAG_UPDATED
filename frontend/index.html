@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+>
+
+<title>RAG Assistant</title>
+
+<link
+    rel="stylesheet"
+    href="style.css"
+>
+
+</head>
+
+<body>
+
+<div class="app">
+
+<!-- =====================================================
+     SIDEBAR
+====================================================== -->
+
+<aside class="sidebar">
+
+
+    <!-- SIDEBAR LOGO -->
+
+    <div class="sidebar-logo">
+
+        <div class="logo-icon">
+            📄
+        </div>
+
+        <div class="logo-text">
+
+            <h2>
+                RAG Assistant
+            </h2>
+
+            <span>
+                Document AI
+            </span>
+
+        </div>
+
+    </div>
+
+
+    <!-- SIDEBAR MENU -->
+
+    <nav class="sidebar-menu">
+
+
+        <!-- ASK QUESTION -->
+
+        <button
+            type="button"
+            class="menu-item active"
+            onclick="showSection('askSection', this)"
+        >
+
+            <span class="menu-icon">
+                💬
+            </span>
+
+            <span>
+                Ask Question
+            </span>
+
+        </button>
+
+
+        <!-- DOCUMENTS -->
+
+        <button
+            type="button"
+            class="menu-item"
+            onclick="showSection('documentsSection', this)"
+        >
+
+            <span class="menu-icon">
+                📚
+            </span>
+
+            <span>
+                Documents
+            </span>
+
+        </button>
+
+
+        <!-- WEB SCRAPING -->
+
+        <button
+            type="button"
+            class="menu-item"
+            onclick="showSection('scrapingSection', this)"
+        >
+
+            <span class="menu-icon">
+                🌐
+            </span>
+
+            <span>
+                Web Scraping
+            </span>
+
+        </button>
+
+
+        <!-- LLM SETTINGS -->
+
+        <button
+            type="button"
+            class="menu-item"
+            onclick="showSection('llmSection', this)"
+        >
+
+            <span class="menu-icon">
+                ⚙️
+            </span>
+
+            <span>Settings</span>
+
+        </button>
+
+
+    </nav>
+
+
+    <!-- SIDEBAR FOOTER -->
+
+    <div class="sidebar-footer">
+
+        <span class="status-dot"></span>
+
+        <span>
+            RAG System Online
+        </span>
+</div>
+
+
+</aside>
+
+
+<!-- =====================================================
+     MAIN CONTENT
+====================================================== -->
+
+<main class="main-content">
+
+
+    <!-- =================================================
+         TOP HEADER
+    ================================================== -->
+
+    <header class="top-header">
+
+        <div>
+
+            <h1 id="pageTitle">
+                Ask a Question
+            </h1>
+
+            <p id="pageDescription">
+                Ask questions about your uploaded documents.
+            </p>
+
+        </div>
+
+    
+        <div class="header-actions">
+
+            <div class="header-llm">
+
+                <select id="provider" onchange="loadModels()" aria-label="AI Provider">
+                    <option value="groq">Groq</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="anthropic">Anthropic</option>
+                    <option value="mistral">Mistral</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="together">Together AI</option>
+                    <option value="xai">xAI (Grok)</option>
+                </select>
+
+                <select id="model" aria-label="AI Model">
+                    <option value="">Loading models...</option>
+                </select>
+
+            </div>
+
+            <div class="user-menu">
+                <div class="user-avatar" id="userAvatar">U</div>
+                <span id="userName" class="user-name"></span>
+                <button type="button" class="logout-button" onclick="logout()">Log out</button>
+            </div>
+
+        </div>
+
+    </header>
+
+
+    <!-- =================================================
+         ASK QUESTION SECTION
+    ================================================== -->
+
+    <section
+        id="askSection"
+        class="page-section active-section"
+    >
+
+
+        <!-- QUESTION CARD -->
+
+        <div class="card">
+
+
+            <div class="card-header">
+
+                <div>
+
+                    <h2>
+                        💬 Ask a Question
+                    </h2>
+
+                    <p class="section-description">
+                        Ask anything about your uploaded documents.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <!-- QUESTION INPUT -->
+
+            <div class="question-row">
+
+                <input
+                    type="text"
+                    id="question"
+                    placeholder="Ask something from your documents..."
+                    onkeydown="handleEnter(event)"
+                >
+
+
+                <button
+                    type="button"
+                    class="primary-button ask-button"
+                    onclick="askQuestion()"
+                >
+                    Ask
+                </button>
+
+            </div>
+
+
+            <!-- LOADER -->
+
+            <div
+                id="loader"
+                class="loader"
+            ></div>
+
+
+        </div>
+
+
+        <!-- ANSWER CARD -->
+
+        <div class="card answer-card">
+
+
+            <div class="card-header">
+
+                <div>
+
+                    <h2>
+                        🤖 Answer
+                    </h2>
+
+                    <p class="section-description">
+                        Response generated from your knowledge base.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <div
+                id="answer"
+                class="answer"
+            >
+
+                <span class="answer-placeholder">
+                    Your answer will appear here...
+                </span>
+
+            </div>
+
+
+        </div>
+
+
+    </section>
+
+
+    
+
+    
+
+
+    <!-- =================================================
+         DOCUMENT MANAGEMENT SECTION
+    ================================================== -->
+
+    <section
+        id="documentsSection"
+        class="page-section"
+    >
+
+<!-- UPLOAD -->
+
+
+        <div class="card">
+
+
+            <div class="card-header">
+
+                <div>
+
+                    <h2>
+                        📤 Upload Documents
+                    </h2>
+
+                    <p class="section-description">
+                        Upload PDF, DOCX or TXT documents to add them
+                        to your RAG knowledge base.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <!-- UPLOAD BOX -->
+
+            <div class="upload-box">
+
+
+                <div class="upload-icon">
+                    📁
+                </div>
+
+
+                <h3>
+                    Select your documents
+                </h3>
+
+
+                <p>
+                    You can upload multiple files at once.
+                </p>
+
+
+                <div class="upload-controls">
+
+
+                    <input
+                        type="file"
+                        id="file"
+                        multiple
+                        accept=".pdf,.docx,.txt"
+                    >
+
+
+                    <button
+                        type="button"
+                        class="primary-button"
+                        onclick="uploadDocuments()"
+                    >
+                        📤 Upload Documents
+                    </button>
+
+
+                </div>
+
+
+            </div>
+
+
+            <!-- UPLOAD STATUS -->
+
+            <div
+                id="uploadStatus"
+                class="upload-status"
+            ></div>
+
+
+        </div>
+
+
+    
+
+
+
+        <!-- DOCUMENT LIST -->
+
+        <div class="card">
+
+
+            <div class="section-top">
+
+
+                <div>
+
+                    <h2>
+                        📚 Uploaded Documents
+                    </h2>
+
+                    <p class="section-description">
+                        Documents currently available in your
+                        RAG knowledge base.
+                    </p>
+
+                </div>
+
+
+                <button
+                    type="button"
+                    class="secondary-button"
+                    onclick="loadDocuments()"
+                >
+                    🔄 Refresh
+                </button>
+
+
+            </div>
+
+
+            <!-- DOCUMENT LIST -->
+
+            <div
+                id="documentList"
+                class="document-list"
+            >
+
+                <p class="loading-text">
+                    Loading documents...
+                </p>
+
+            </div>
+
+
+        </div>
+
+
+        <!-- DELETE DOCUMENT -->
+
+        <div class="card delete-card">
+
+
+            <h2>
+                🗑 Delete Document
+            </h2>
+
+
+            <p class="section-description">
+                Remove a document from the knowledge base.
+            </p>
+
+
+            <div class="delete-row">
+
+
+                <select
+                    id="deleteDocumentSelect"
+                    class="document-select"
+                >
+
+                    <option value="">
+                        Select a document
+                    </option>
+
+                </select>
+
+
+                <button
+                    type="button"
+                    class="delete-button"
+                    onclick="deleteSelectedDocument()"
+                >
+                    🗑 Delete
+                </button>
+
+
+            </div>
+
+
+        </div>
+
+
+    </section>
+
+
+    <!-- =================================================
+         WEB SCRAPING SECTION
+    ================================================== -->
+
+    <section
+        id="scrapingSection"
+        class="page-section"
+    >
+
+
+        <div class="card scraping-card">
+
+
+            <!-- HEADER -->
+
+            <div class="card-header">
+
+                <div>
+
+                    <h2>
+                        🌐 Web Scraping
+                    </h2>
+
+                    <p class="section-description">
+                        Scrape webpages and add their content
+                        to your RAG knowledge base.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <!-- SCRAPING FORM -->
+
+            <div class="scraping-form">
+
+
+                <!-- WEBSITE URL -->
+
+                <div class="form-group">
+
+                    <label for="scrapeUrl">
+                        Website URL
+                    </label>
+
+                    <input
+                        type="url"
+                        id="scrapeUrl"
+                        placeholder="https://example.com"
+                    >
+
+                </div>
+
+
+                <!-- NUMBER OF PAGES -->
+
+                <div class="form-group">
+
+                    <label for="maxPages">
+                        Number of pages to scrape
+                    </label>
+
+                    <input
+                        type="number"
+                        id="maxPages"
+                        min="1"
+                        max="100"
+                        value="5"
+                    >
+
+                    <small>
+                        Maximum 100 pages.
+                    </small>
+
+                </div>
+
+
+            </div>
+
+
+            <!-- SCRAPE BUTTON -->
+
+            <div class="scraping-action">
+
+                <button
+                    type="button"
+                    class="primary-button scrape-button"
+                    onclick="scrapeWebsite()"
+                >
+                    🌐 Start Scraping
+                </button>
+
+            </div>
+
+
+            <!-- SCRAPE LOADER -->
+
+            <div
+                id="scrapeLoader"
+                class="loader"
+            ></div>
+
+
+            <!-- SCRAPE STATUS -->
+
+            <div
+                id="scrapeStatus"
+                class="upload-status"
+            ></div>
+
+
+            <!-- SCRAPE RESULTS -->
+
+            <div
+                id="scrapeResults"
+                class="scrape-results"
+            ></div>
+
+
+        </div>
+
+
+    </section>
+
+
+    <!-- =================================================
+         LLM SETTINGS SECTION
+    ================================================== -->
+
+    <section id="llmSection" class="page-section">
+
+    <div id="settingsRoot"></div>
+
+</section>
+
+
+</main>
+
+</div>
+
+<!-- JAVASCRIPT -->
+
+<script src="auth-guard.js"></script>
+<script src="script.js"></script>
+<script src="settings.js"></script>
+
+</body>
+
+</html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in – RAG Assistant</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: Arial, Helvetica, sans-serif; background: #f4f7fb; color: #172033; padding: 20px;
+}
+.box {
+    width: 100%; max-width: 400px; background: #fff; border: 1px solid #e5e7eb;
+    border-radius: 14px; padding: 32px; box-shadow: 0 6px 20px rgba(15,23,42,.05);
+}
+h1 { font-size: 22px; margin-bottom: 4px; }
+.sub { color: #64748b; font-size: 14px; margin-bottom: 22px; }
+.tabs { display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 9px; margin-bottom: 22px; }
+.tabs button {
+    flex: 1; height: 38px; border: none; background: transparent; border-radius: 6px;
+    font: inherit; font-size: 14px; font-weight: 600; color: #64748b; cursor: pointer;
+}
+.tabs button.active { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.field { margin-bottom: 16px; }
+label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
+input {
+    width: 100%; height: 44px; border: 1px solid #cbd5e1; border-radius: 8px;
+    padding: 0 14px; font: inherit; font-size: 14px; outline: none;
+}
+input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.submit {
+    width: 100%; height: 46px; border: none; border-radius: 8px; color: #fff; cursor: pointer;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8); font: inherit; font-size: 14px; font-weight: 600;
+}
+.submit:disabled { opacity: .6; cursor: wait; }
+.msg { margin-top: 16px; padding: 11px 14px; border-radius: 8px; font-size: 14px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.msg:empty { display: none; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="box">
+    <h1>RAG Assistant</h1>
+    <p class="sub">Sign in to ask questions about your documents.</p>
+
+    <div class="tabs">
+        <button type="button" id="tabLogin" class="active" onclick="setMode('login')">Log in</button>
+        <button type="button" id="tabSignup" onclick="setMode('signup')">Sign up</button>
+    </div>
+
+    <form id="authForm" novalidate>
+        <div class="field hidden" id="nameField">
+            <label for="fullName">Full name</label>
+            <input id="fullName" type="text" autocomplete="name">
+        </div>
+
+        <div class="field">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="email">
+        </div>
+
+        <div class="field">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password">
+        </div>
+
+        <div class="field hidden" id="confirmField">
+            <label for="confirm">Confirm password</label>
+            <input id="confirm" type="password" autocomplete="new-password">
+        </div>
+
+        <button type="submit" class="submit" id="submitBtn">Log in</button>
+        <div class="msg" id="msg"></div>
+    </form>
+</div>
+
+<script>
+const AUTH_API = "http://127.0.0.1:8000";
+let mode = "login";
+
+// Already signed in? Go straight to the app.
+if (localStorage.getItem("rag_token")) location.replace("index.html");
+
+function setMode(m) {
+    mode = m;
+    const signup = m === "signup";
+    document.getElementById("tabLogin").classList.toggle("active", !signup);
+    document.getElementById("tabSignup").classList.toggle("active", signup);
+    document.getElementById("nameField").classList.toggle("hidden", !signup);
+    document.getElementById("confirmField").classList.toggle("hidden", !signup);
+    document.getElementById("submitBtn").textContent = signup ? "Create account" : "Log in";
+    document.getElementById("password").autocomplete = signup ? "new-password" : "current-password";
+    document.getElementById("msg").textContent = "";
+}
+
+document.getElementById("authForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById("msg");
+    const btn = document.getElementById("submitBtn");
+    msg.textContent = "";
+
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const body = { email, password };
+
+    if (!email || !password) { msg.textContent = "Enter your email and password."; return; }
+
+    if (mode === "signup") {
+        const fullName = document.getElementById("fullName").value.trim();
+        if (!fullName) { msg.textContent = "Enter your full name."; return; }
+        if (password.length < 8) { msg.textContent = "Password must be at least 8 characters."; return; }
+        if (password !== document.getElementById("confirm").value) { msg.textContent = "Passwords do not match."; return; }
+        body.full_name = fullName;
+    }
+
+    btn.disabled = true;
+    try {
+        const res = await fetch(AUTH_API + "/auth/" + mode, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Request failed.");
+
+        localStorage.setItem("rag_token", data.token);
+        localStorage.setItem("rag_user", JSON.stringify(data.user));
+        location.replace("index.html");
+    } catch (err) {
+        msg.textContent = err.message;
+    } finally {
+        btn.disabled = false;
+    }
+});
+</script>
+</body>
+</html>
