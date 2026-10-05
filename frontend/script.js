@@ -2,7 +2,7 @@
 // CONFIGURATION
 // =====================================================
 
-const API_BASE_URL = "https://ask-rag.onrender.com/";
+const API_BASE_URL = "https://ask-rag.onrender.com";
 
 
 // =====================================================
