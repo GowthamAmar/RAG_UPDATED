@@ -15,7 +15,7 @@ from auth import get_current_user, init_db, router as auth_router
 from scraper import scrape_website
 from settings import PROVIDERS, get_api_key, get_user_settings, router as settings_router
 from utils import extract_text
-from vector_store import add_scraped_pages, create_vector_store, delete_document, search
+from vector_store import add_scraped_pages, create_vector_store, delete_document, list_websites, search
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -292,7 +292,14 @@ async def upload_documents(files: List[UploadFile] = File(...), user: dict = Dep
 @app.get("/documents")
 def get_documents(user: dict = Depends(get_current_user)):
     folder = user_folder(user["id"])
-    docs = sorted(f for f in os.listdir(folder) if os.path.isfile(os.path.join(folder, f)))
+    docs = []
+
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            info = os.stat(path)
+            docs.append({"name": name, "size": info.st_size, "modified": info.st_mtime})
+
     return {"documents": docs}
 
 
@@ -311,6 +318,20 @@ def delete_uploaded_document(filename: str, user: dict = Depends(get_current_use
     except Exception as e:
         print("Delete error:", e)
         raise HTTPException(500, str(e))
+
+
+@app.get("/websites")
+def get_websites(user: dict = Depends(get_current_user)):
+    return {"websites": list_websites(user["id"])}
+
+
+@app.delete("/websites")
+def delete_website(source: str, user: dict = Depends(get_current_user)):
+    """Remove everything scraped from one website (source = the URL you scraped)."""
+    if not delete_document(source, user["id"]):
+        raise HTTPException(404, "Website not found.")
+
+    return {"message": "Scraped content removed."}
 
 
 @app.post("/scrape")
@@ -341,6 +362,8 @@ async def scrape_website_endpoint(data: ScrapeRequest, user: dict = Depends(get_
         if not pages:
             raise HTTPException(400, "No pages could be scraped.")
 
+        # Scraping the same website again replaces the old copy
+        delete_document(url, user["id"])
         add_scraped_pages(pages, cfg, user["id"], website_name=url)
 
         return {

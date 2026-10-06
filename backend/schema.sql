@@ -1,29 +1,31 @@
--- backend/schema.sql
--- Run automatically by auth.init_db() on startup (SQLite).
+-- backend/schema.sql  (PostgreSQL)
+-- Tables are created automatically on startup by db.init_db().
+-- Run this file yourself only if you prefer to manage the schema manually.
 
 CREATE TABLE IF NOT EXISTS users (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    full_name     TEXT    NOT NULL,
-    email         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT    NOT NULL,
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_login_at TEXT
+	id SERIAL NOT NULL, 
+	full_name VARCHAR(255) NOT NULL, 
+	email VARCHAR(255) NOT NULL, 
+	password_hash VARCHAR(255) NOT NULL, 
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+	last_login_at TIMESTAMP WITH TIME ZONE, 
+	PRIMARY KEY (id), 
+	UNIQUE (email)
 );
 
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-
--- Per-user RAG settings (JSON blob, validated by settings.py)
-CREATE TABLE IF NOT EXISTS user_settings (
-    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    data       TEXT    NOT NULL DEFAULT '{}',
-    updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-
--- Per-user provider API keys (stored encrypted)
 CREATE TABLE IF NOT EXISTS api_keys (
-    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    provider      TEXT    NOT NULL,
-    key_encrypted TEXT    NOT NULL,
-    updated_at    TEXT    NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (user_id, provider)
+	user_id INTEGER NOT NULL, 
+	provider VARCHAR(50) NOT NULL, 
+	key_encrypted TEXT NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+	PRIMARY KEY (user_id, provider), 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+	user_id INTEGER NOT NULL, 
+	data TEXT DEFAULT '{}' NOT NULL, 
+	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+	PRIMARY KEY (user_id), 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
 );

@@ -2,8 +2,6 @@
 
 import os
 import re
-import sqlite3
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -11,39 +9,17 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 
+from db import get_db, init_db, users  # noqa: F401  (init_db / get_db are re-exported)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "users.db")
-SCHEMA_PATH = os.path.join(BASE_DIR, "schema.sql")
 
 TOKEN_HOURS = 12
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
-
-
-# ---------------------------------------------------------
-# Database
-# ---------------------------------------------------------
-
-@contextmanager
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def init_db():
-    with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
-        schema = f.read()
-    with get_db() as conn:
-        conn.executescript(schema)
 
 
 # ---------------------------------------------------------
@@ -125,17 +101,22 @@ def signup(data: SignupRequest):
 
     with get_db() as conn:
         exists = conn.execute(
-            "SELECT 1 FROM users WHERE email = ?", (email,)
-        ).fetchone()
+            select(users.c.id).where(users.c.email == email)
+        ).first()
 
         if exists:
             raise HTTPException(409, "An account with this email already exists.")
 
-        cur = conn.execute(
-            "INSERT INTO users (full_name, email, password_hash) VALUES (?, ?, ?)",
-            (full_name, email, hash_password(data.password)),
-        )
-        user_id = cur.lastrowid
+        try:
+            user_id = conn.execute(
+                insert(users).values(
+                    full_name=full_name,
+                    email=email,
+                    password_hash=hash_password(data.password),
+                )
+            ).inserted_primary_key[0]
+        except IntegrityError:
+            raise HTTPException(409, "An account with this email already exists.")
 
     return {
         "message": "Account created.",
@@ -151,16 +132,15 @@ def login(data: LoginRequest):
 
     with get_db() as conn:
         user = conn.execute(
-            "SELECT * FROM users WHERE email = ?", (email,)
-        ).fetchone()
+            select(users).where(users.c.email == email)
+        ).mappings().first()
 
         # Same message for unknown email and wrong password
         if not user or not verify_password(data.password, user["password_hash"]):
             raise HTTPException(401, "Incorrect email or password.")
 
         conn.execute(
-            "UPDATE users SET last_login_at = datetime('now') WHERE id = ?",
-            (user["id"],),
+            update(users).where(users.c.id == user["id"]).values(last_login_at=func.now())
         )
 
     return {
@@ -194,9 +174,9 @@ def get_current_user(
 
     with get_db() as conn:
         user = conn.execute(
-            "SELECT id, full_name, email FROM users WHERE id = ?",
-            (int(payload["sub"]),),
-        ).fetchone()
+            select(users.c.id, users.c.full_name, users.c.email)
+            .where(users.c.id == int(payload["sub"]))
+        ).mappings().first()
 
     if not user:
         raise HTTPException(401, "User no longer exists.")

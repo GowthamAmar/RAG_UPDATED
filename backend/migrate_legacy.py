@@ -9,11 +9,9 @@ import os
 import shutil
 import sys
 
-from langchain_chroma import Chroma
-
 import auth
 from settings import EMBEDDING_MODELS
-from vector_store import CHROMA_PATH, collection_name
+from vector_store import raw_store
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_ROOT = os.path.join(BASE_DIR, "uploads")
@@ -43,7 +41,7 @@ def main(email):
     tagged = 0
 
     for model in EMBEDDING_MODELS:
-        store = Chroma(collection_name=collection_name(model), persist_directory=CHROMA_PATH)
+        store = raw_store(model)
         data = store.get()
         ids, metas = [], []
 

@@ -10,7 +10,10 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from auth import get_current_user, get_db, get_secret
+from sqlalchemy import and_, delete, select
+
+from auth import get_current_user, get_secret
+from db import api_keys, get_db, upsert, user_settings
 
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -130,14 +133,14 @@ def clean(data: Dict[str, Any]) -> Dict[str, Any]:
 def get_user_settings(user_id: int) -> Dict[str, Any]:
     with get_db() as conn:
         row = conn.execute(
-            "SELECT data FROM user_settings WHERE user_id = ?", (user_id,)
-        ).fetchone()
+            select(user_settings.c.data).where(user_settings.c.user_id == user_id)
+        ).first()
 
     if not row:
         return dict(DEFAULTS)
 
     try:
-        return clean(json.loads(row["data"]))
+        return clean(json.loads(row[0]))
     except Exception:
         return dict(DEFAULTS)
 
@@ -154,13 +157,14 @@ def _fernet() -> Fernet:
 def get_api_key(user_id: int, provider: str) -> str:
     with get_db() as conn:
         row = conn.execute(
-            "SELECT key_encrypted FROM api_keys WHERE user_id = ? AND provider = ?",
-            (user_id, provider),
-        ).fetchone()
+            select(api_keys.c.key_encrypted).where(
+                and_(api_keys.c.user_id == user_id, api_keys.c.provider == provider)
+            )
+        ).first()
 
     if row:
         try:
-            return _fernet().decrypt(row["key_encrypted"].encode()).decode()
+            return _fernet().decrypt(row[0].encode()).decode()
         except InvalidToken:
             pass
 
@@ -211,13 +215,7 @@ def update_settings(data: Dict[str, Any], user: dict = Depends(get_current_user)
     merged = clean({**get_user_settings(user["id"]), **data})
 
     with get_db() as conn:
-        conn.execute(
-            """INSERT INTO user_settings (user_id, data, updated_at)
-               VALUES (?, ?, datetime('now'))
-               ON CONFLICT(user_id) DO UPDATE SET data = excluded.data,
-                                                  updated_at = excluded.updated_at""",
-            (user["id"], json.dumps(merged)),
-        )
+        upsert(conn, user_settings, {"user_id": user["id"]}, {"data": json.dumps(merged)})
 
     return {"message": "Settings saved.", "settings": merged}
 
@@ -225,7 +223,7 @@ def update_settings(data: Dict[str, Any], user: dict = Depends(get_current_user)
 @router.post("/reset")
 def reset_settings(user: dict = Depends(get_current_user)):
     with get_db() as conn:
-        conn.execute("DELETE FROM user_settings WHERE user_id = ?", (user["id"],))
+        conn.execute(delete(user_settings).where(user_settings.c.user_id == user["id"]))
     return {"message": "Settings reset to defaults.", "settings": dict(DEFAULTS)}
 
 
@@ -240,12 +238,10 @@ def save_api_key(provider: str, data: ApiKeyRequest, user: dict = Depends(get_cu
     encrypted = _fernet().encrypt(key.encode()).decode()
 
     with get_db() as conn:
-        conn.execute(
-            """INSERT INTO api_keys (user_id, provider, key_encrypted, updated_at)
-               VALUES (?, ?, ?, datetime('now'))
-               ON CONFLICT(user_id, provider) DO UPDATE SET key_encrypted = excluded.key_encrypted,
-                                                            updated_at = excluded.updated_at""",
-            (user["id"], provider, encrypted),
+        upsert(
+            conn, api_keys,
+            {"user_id": user["id"], "provider": provider},
+            {"key_encrypted": encrypted},
         )
 
     return {"message": f"{PROVIDERS[provider]['label']} API key saved.", "masked": mask(key)}
@@ -257,8 +253,9 @@ def delete_api_key(provider: str, user: dict = Depends(get_current_user)):
 
     with get_db() as conn:
         conn.execute(
-            "DELETE FROM api_keys WHERE user_id = ? AND provider = ?",
-            (user["id"], provider),
+            delete(api_keys).where(
+                and_(api_keys.c.user_id == user["id"], api_keys.c.provider == provider)
+            )
         )
 
     return {"message": f"{PROVIDERS[provider]['label']} API key removed."}

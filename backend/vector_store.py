@@ -2,6 +2,9 @@
 
 import os
 import re
+import threading
+
+import chromadb
 
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -16,6 +19,39 @@ DEFAULT_MODEL = EMBEDDING_MODELS[0]
 _embeddings = {}
 _stores = {}
 
+# One shared Chroma client + a lock. Without this, two requests arriving at the
+# same time (e.g. the page loading documents and websites together) can crash
+# while each tries to open the database.
+_lock = threading.RLock()
+_client = None
+
+
+def get_client():
+    global _client
+
+    with _lock:
+        if _client is None:
+            host = os.getenv("CHROMA_HOST", "").strip()
+
+            if host:
+                # Production: a separate Chroma server
+                _client = chromadb.HttpClient(
+                    host=host,
+                    port=int(os.getenv("CHROMA_PORT", "8000")),
+                    ssl=os.getenv("CHROMA_SSL", "").lower() == "true",
+                )
+            else:
+                # Development: local files
+                os.makedirs(CHROMA_PATH, exist_ok=True)
+                _client = chromadb.PersistentClient(path=CHROMA_PATH)
+
+        return _client
+
+
+def raw_store(model):
+    """Chroma collection without an embedding model (enough for get / delete)."""
+    return Chroma(collection_name=collection_name(model), client=get_client())
+
 
 def collection_name(model):
     # Default model keeps the original collection name (existing data still works)
@@ -25,25 +61,26 @@ def collection_name(model):
 
 
 def get_embedding_model(model=DEFAULT_MODEL):
-    if model not in _embeddings:
-        print(f"Loading embedding model {model}...")
-        _embeddings[model] = HuggingFaceEmbeddings(
-            model_name=model,
-            model_kwargs={"device": "cpu"},
-            encode_kwargs={"normalize_embeddings": True},
-        )
-    return _embeddings[model]
+    with _lock:
+        if model not in _embeddings:
+            print(f"Loading embedding model {model}...")
+            _embeddings[model] = HuggingFaceEmbeddings(
+                model_name=model,
+                model_kwargs={"device": "cpu"},
+                encode_kwargs={"normalize_embeddings": True},
+            )
+        return _embeddings[model]
 
 
 def get_vectorstore(model=DEFAULT_MODEL):
-    if model not in _stores:
-        os.makedirs(CHROMA_PATH, exist_ok=True)
-        _stores[model] = Chroma(
-            collection_name=collection_name(model),
-            persist_directory=CHROMA_PATH,
-            embedding_function=get_embedding_model(model),
-        )
-    return _stores[model]
+    with _lock:
+        if model not in _stores:
+            _stores[model] = Chroma(
+                collection_name=collection_name(model),
+                client=get_client(),
+                embedding_function=get_embedding_model(model),
+            )
+        return _stores[model]
 
 
 def _where(user_id, source_filter="all", source=None):
@@ -168,7 +205,7 @@ def delete_document(filename, user_id):
     deleted = 0
 
     for model in EMBEDDING_MODELS:
-        store = Chroma(collection_name=collection_name(model), persist_directory=CHROMA_PATH)
+        store = raw_store(model)
         data = store.get(where=_where(user_id, source=filename))
         ids = data.get("ids", [])
 
@@ -178,3 +215,25 @@ def delete_document(filename, user_id):
 
     print(f"Deleted {deleted} chunks belonging to {filename} (user {user_id})")
     return deleted > 0
+
+
+# ---------------------------------------------------------
+# List a user's scraped websites
+# ---------------------------------------------------------
+
+def list_websites(user_id):
+    sites = {}
+
+    for model in EMBEDDING_MODELS:
+        store = raw_store(model)
+        data = store.get(where=_where(user_id, "web"), include=["metadatas"])
+
+        for meta in data.get("metadatas") or []:
+            site = sites.setdefault(meta.get("source", "Unknown"), {"pages": set(), "chunks": 0})
+            site["pages"].add(meta.get("url", ""))
+            site["chunks"] += 1
+
+    return [
+        {"source": source, "pages": len(info["pages"]), "chunks": info["chunks"]}
+        for source, info in sorted(sites.items())
+    ]

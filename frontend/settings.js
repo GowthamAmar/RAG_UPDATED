@@ -312,7 +312,7 @@ async function saveSettings() {
 
 async function resetSettings() {
 
-    if (!confirm("Reset all settings to their defaults? API keys are kept.")) { return; }
+    if (!(await confirmDialog("Reset all settings to their defaults? Your API keys are kept.", "Reset", "Reset settings"))) { return; }
 
     try {
         const data = await settingsRequest("/settings/reset", "POST");
