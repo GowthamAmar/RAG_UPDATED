@@ -1,15 +1,13 @@
 // frontend/script.js  -  core: navigation, models, asking, toasts, dialogs
 
-<<<<<<< HEAD
+
 const API_BASE_URL = "https://ask-rag.onrender.com";
 
 
 // =====================================================
 // PAGE INFORMATION
 // =====================================================
-=======
-const API_BASE_URL = "http://127.0.0.1:8000";
->>>>>>> 5e14886 (Add PostgreSQL support)
+
 
 const pageInfo = {
     askSection: { title: "Ask a Question", description: "Ask questions about your knowledge base." },
