@@ -1,7 +1,7 @@
 // frontend/script.js  -  core: navigation, models, asking, toasts, dialogs
 
 
-const API_BASE_URL = "https://ask-rag.onrender.com";
+const API_BASE_URL = "https://ask-rag-xhwl.onrender.com";
 
 
 // =====================================================
