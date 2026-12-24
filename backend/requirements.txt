@@ -12,13 +12,11 @@ langchain-groq
 langchain-google-genai
 langchain-openai
 langchain-anthropic
-langchain-huggingface
-langchain-chroma
 langchain-text-splitters
-sentence-transformers
-chromadb
+fastembed
+numpy
 bcrypt
 PyJWT
 cryptography
 SQLAlchemy
-psycopg[binary]
+psycopg2-binary
