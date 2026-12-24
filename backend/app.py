@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import tempfile
 from typing import List
 
 import requests
@@ -15,7 +16,7 @@ from auth import get_current_user, init_db, router as auth_router
 from scraper import scrape_website
 from settings import PROVIDERS, get_api_key, get_user_settings, router as settings_router
 from utils import extract_text
-from vector_store import add_scraped_pages, create_vector_store, delete_document, list_websites, search
+from vector_store import add_scraped_pages, create_vector_store, delete_document, list_documents, list_websites, search
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -220,7 +221,7 @@ def check(response, provider):
 
 @app.get("/")
 def home():
-    return {"message": "RAG Backend Running Successfully", "status": "online", "vector_database": "ChromaDB"}
+    return {"message": "RAG Backend Running Successfully", "status": "online", "vector_database": "pgvector"}
 
 
 @app.get("/llm-info")
@@ -249,7 +250,7 @@ def get_models(provider: str, user: dict = Depends(get_current_user)):
 @app.post("/upload")
 async def upload_documents(files: List[UploadFile] = File(...), user: dict = Depends(get_current_user)):
     cfg = get_user_settings(user["id"])
-    folder = user_folder(user["id"])
+    existing = {d["name"] for d in list_documents(user["id"])}
     uploaded, skipped = [], []
 
     try:
@@ -258,28 +259,29 @@ async def upload_documents(files: List[UploadFile] = File(...), user: dict = Dep
                 continue
 
             filename = os.path.basename(file.filename)
+            ext = os.path.splitext(filename)[1].lower()
 
-            if os.path.splitext(filename)[1].lower() not in (".pdf", ".docx", ".txt"):
+            if ext not in (".pdf", ".docx", ".txt"):
                 skipped.append({"filename": filename, "reason": "Invalid file type"})
                 continue
 
-            file_path = os.path.join(folder, filename)
-
-            if os.path.exists(file_path):
+            if filename in existing:
                 skipped.append({"filename": filename, "reason": "Document already exists"})
                 continue
 
-            with open(file_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
-
-            text = extract_text(file_path)
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "upload" + ext)
+                with open(path, "wb") as buffer:
+                    shutil.copyfileobj(file.file, buffer)
+                size = os.path.getsize(path)
+                text = extract_text(path)
 
             if not text or not text.strip():
-                os.remove(file_path)
                 skipped.append({"filename": filename, "reason": "No text found"})
                 continue
 
-            create_vector_store(text, filename, cfg, user["id"])
+            create_vector_store(text, filename, cfg, user["id"], size)
+            existing.add(filename)
             uploaded.append(filename)
 
         return {"message": "Upload completed.", "uploaded": uploaded, "skipped": skipped}
@@ -291,33 +293,16 @@ async def upload_documents(files: List[UploadFile] = File(...), user: dict = Dep
 
 @app.get("/documents")
 def get_documents(user: dict = Depends(get_current_user)):
-    folder = user_folder(user["id"])
-    docs = []
-
-    for name in sorted(os.listdir(folder)):
-        path = os.path.join(folder, name)
-        if os.path.isfile(path):
-            info = os.stat(path)
-            docs.append({"name": name, "size": info.st_size, "modified": info.st_mtime})
-
-    return {"documents": docs}
+    return {"documents": list_documents(user["id"])}
 
 
 @app.delete("/delete-document/{filename}")
 def delete_uploaded_document(filename: str, user: dict = Depends(get_current_user)):
-    filename = os.path.basename(filename)
-    file_path = os.path.join(user_folder(user["id"]), filename)
-
-    if not os.path.exists(file_path):
+    if filename not in {d["name"] for d in list_documents(user["id"])}:
         raise HTTPException(404, "Document not found.")
 
-    try:
-        delete_document(filename, user["id"])
-        os.remove(file_path)
-        return {"message": f"{filename} deleted successfully."}
-    except Exception as e:
-        print("Delete error:", e)
-        raise HTTPException(500, str(e))
+    delete_document(filename, user["id"])
+    return {"message": f"{filename} deleted successfully."}
 
 
 @app.get("/websites")
