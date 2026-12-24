@@ -3,7 +3,7 @@
 
 (function () {
 
-    const AUTH_API = "https://ask-rag.onrender.com";
+    const AUTH_API = "https://ask-rag-xhwl.onrender.com";
     const token = localStorage.getItem("rag_token");
 
     // Not logged in -> login page
